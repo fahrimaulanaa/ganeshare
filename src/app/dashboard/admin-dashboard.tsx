@@ -1,5 +1,6 @@
 import "@fontsource-variable/plus-jakarta-sans";
 import GroupList from "./groups/group-list";
+import RefundQueue from "./refunds/queue";
 import QrisSettings from "./payments/qris-settings";
 import MerchantPanel from "./payments/merchant-panel";
 import ProofQueue from "./payments/proof-queue";
@@ -9,11 +10,12 @@ import LivePayments from "@/components/shared/live-payments";
 import Link from "next/link";
 import {
   ArrowUpRight, BadgeCheck, CalendarDays, CreditCard, Layers3,
-  LayoutDashboard, LogOut, ShieldCheck, Sparkle, Users,
+  LayoutDashboard, LogOut, ShieldCheck, Sparkle, Users, Undo2,
 } from "lucide-react";
 import Brand from "@/components/shared/brand";
 
 const modules = [
+  { id: "refunds", name: "Pengembalian dana", icon: Undo2, tone: "bg-amber-50 text-amber-700", detail: "Pengajuan dan transfer" },
   { id: "users", name: "Pengguna", icon: Users, tone: "bg-blue-50 text-blue-600", detail: "Akun dan peran pengguna" },
   { id: "groups", name: "Grup Patungan", icon: Layers3, tone: "bg-violet-50 text-violet-600", detail: "Layanan AI dan slot grup" },
   { id: "payments", name: "Pembayaran", icon: CreditCard, tone: "bg-emerald-50 text-emerald-600", detail: "Transaksi dan verifikasi" },
@@ -70,7 +72,8 @@ function Profile({ email }: { email: string }) {
   );
 }
 
-export default function AdminDashboard({ email, tab, group, logout }: {
+export default function AdminDashboard({ email, tab, group, refunds, logout }: {
+  refunds: { status?: string; page?: string; refund?: string };
   email: string;
   tab?: string;
   group?: string;
@@ -122,7 +125,7 @@ export default function AdminDashboard({ email, tab, group, logout }: {
               <Welcome />
               <section>
                 <h2 className="mb-4 text-lg font-bold tracking-tight">Pengelolaan</h2>
-                <div className="grid gap-4 lg:grid-cols-3">
+                <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-4">
                   {modules.map(({ id, icon: Icon, name, tone, detail }) => (
                     <Link key={id} href={href(id)} className={`${panel} group flex items-center gap-4 p-5 transition-shadow hover:shadow-lg lg:block xl:p-6`}>
                       <div className={`grid size-12 shrink-0 place-items-center rounded-2xl lg:float-left ${tone}`}><Icon /></div>
@@ -139,6 +142,7 @@ export default function AdminDashboard({ email, tab, group, logout }: {
           )}
           {(!active || active.id === "users") && <Profile email={email} />}
           {active?.id === "groups" && <><LivePayments /><GroupList id={group} /></>}
+          {active?.id === "refunds" && <RefundQueue {...refunds} />}
           {active?.id === "payments" && <><LivePayments /><MerchantPanel /><ProofQueue /><QrisSettings /></>}
         </main>
       </div>

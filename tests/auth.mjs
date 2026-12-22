@@ -28,6 +28,12 @@ try {
   await (await import("./merchant-api.mjs")).testMerchant(db);
   await db.exec(readFileSync("supabase/migrations/202612210009_auto_payment.sql","utf8"));
   await db.exec(readFileSync("tests/auto-payment.sql","utf8"));
+  await db.exec(readFileSync("supabase/migrations/202612210012_refund_admin.sql","utf8"));
+  await db.exec(readFileSync("tests/refunds.sql","utf8"));
+  await db.exec(readFileSync("supabase/migrations/202612210013_profile_identity.sql","utf8"));
+  await db.exec(readFileSync("tests/identity.sql","utf8"));
+  console.log("OK: username unik, foto, batas kolom dan sesi profil.");
+  console.log("OK: akses rekening, klaim admin, penolakan dan penyelesaian pengembalian dana.");
   await db.exec(readFileSync("supabase/migrations/202612210010_group_counts.sql","utf8"));
   await db.exec(`
     set role authenticated;

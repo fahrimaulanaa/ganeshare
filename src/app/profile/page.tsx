@@ -2,7 +2,8 @@ import LivePayments from "@/components/shared/live-payments";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowLeft, CreditCard, Layers3, LogOut, Settings } from "lucide-react";
-import StudentShell from "@/components/shared/student-shell";
+import StudentShell, { myIdentity } from "@/components/shared/student-shell";
+import IdentityForm, { PasswordReset } from "./identity-form";
 import { activeStudent } from "@/lib/supabase/access";
 import { createClient } from "@/lib/supabase/server";
 import { formatRupiah } from "@/lib/utils";
@@ -27,13 +28,13 @@ async function History({ payments, userId }: { payments: boolean; userId: string
   const proofs = await client.from("payment_proofs").select("booking_id,status");
   const statuses = new Map(proofs.data?.map(proof => [proof.booking_id, proof.status]));
   const receipts = payments && data.some(row => row.eligible)
-    ? await client.from("refund_accounts").select("booking_id") : null;
+    ? await client.from("refund_accounts").select("booking_id,status,reason,resolved_at") : null;
   const destination = receipts ? await loadDestination(userId) : null;
-  const saved = new Set(receipts?.data?.map(row => row.booking_id));
+  const saved = new Map(receipts?.data?.map(row => [row.booking_id, row]));
   const rows = payments ? data : data.filter(row => row.status !== "cancelled");
   return (
     <>
-      {rows.some(row => row.status === "booked") && <LivePayments />}
+      {(rows.some(row => row.status === "booked") || receipts?.data?.some(r => ["pending","processing"].includes(r.status))) && <LivePayments />}
       {payments && <p className="mt-3 rounded-2xl bg-blue-50 p-4 text-sm leading-6 text-blue-900">
         Jika belum semua slot lunas dalam 7 hari sejak pembayaranmu dikonfirmasi, kamu bisa mengajukan pengembalian dana. Atur rekening kapan saja di <Link href="/profile?tab=account" className="font-bold underline">Pengaturan akun</Link>.
       </p>}
@@ -58,7 +59,7 @@ async function History({ payments, userId }: { payments: boolean; userId: string
               row.full_in_time ? <p className="text-emerald-700">Semua slot lunas tepat waktu.</p>
               : !row.eligible ? <p>Menunggu pelunasan grup hingga {date.format(new Date(row.deadline))} WIB.</p>
               : receipts?.error ? <p role="alert">Status rekening gagal dimuat.</p>
-              : saved.has(row.id) ? <p className="font-semibold text-emerald-700">Pengembalian dana sudah diajukan.</p>
+              : saved.has(row.id) ? <RefundStatus receipt={saved.get(row.id)!} />
               : destination === undefined ? <p role="alert">Rekening gagal dimuat.</p>
               : !destination ? <Link className="font-bold text-blue-700" href="/profile?tab=account">Tambahkan rekening untuk mengajukan pengembalian dana</Link>
               : <>
@@ -71,6 +72,13 @@ async function History({ payments, userId }: { payments: boolean; userId: string
       </ul>
     </>
   );
+}
+
+function RefundStatus({ receipt }: { receipt: { status: string; reason: string | null; resolved_at: string | null } }) {
+  const when = receipt.resolved_at ? date.format(new Date(receipt.resolved_at)) + " WIB" : "";
+  if (receipt.status === "completed") return <p className="font-semibold text-emerald-700">Dana telah ditransfer. Dicatat pada {when}.</p>;
+  if (receipt.status === "rejected") return <p className="break-words text-rose-700">Pengajuan ditolak pada {when}. {receipt.reason}</p>;
+  return <p className="font-semibold text-amber-800">{receipt.status === "processing" ? "Pengembalian dana sedang diproses." : "Pengajuan menunggu pemeriksaan admin."}</p>;
 }
 
 async function loadDestination(userId: string) {
@@ -98,13 +106,14 @@ async function RefundSettings({ userId }: { userId: string }) {
   );
 }
 
-export default async function Profile({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+export default async function Profile({ searchParams }: { searchParams: Promise<{ tab?: string; username?: string }> }) {
   const client = await createClient();
   const { data: { user }, error } = await client.auth.getUser();
   const student = !error && await activeStudent(client, user);
   if (!user || !student) redirect("/login");
   if (student.isAdmin) redirect("/dashboard");
-  const { tab } = await searchParams;
+  const { tab, username } = await searchParams;
+  const identity = tab === "account" ? await myIdentity() : null;
   const active = menu.find(item => item.id === tab) ?? menu[0];
 
   return (
@@ -126,9 +135,10 @@ export default async function Profile({ searchParams }: { searchParams: Promise<
           <h2 className="text-xl font-extrabold">{active.label}</h2>
           {active.id === "account" ? (
             <div className="mt-6 space-y-3 text-sm">
+              {identity ? <IdentityForm {...identity} choose={username === "choose"} /> : <p role="alert">Profil gagal dimuat.</p>}
               <p className="font-semibold">Email ITB terverifikasi</p>
               <p className="break-all">{student.email}</p>
-              <Link className="inline-block font-semibold text-blue-700" href="/forgot-password">Atur ulang password</Link>
+              <PasswordReset />
               <RefundSettings userId={user.id} />
             </div>
           ) : <History userId={user.id} payments={active.id === "payments"} />}

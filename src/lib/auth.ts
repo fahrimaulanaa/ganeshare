@@ -1,5 +1,11 @@
 import type { User } from "@supabase/supabase-js";
 
+export function validUsername(value: unknown): value is string {
+  return typeof value === "string" && /^[a-z0-9_]{3,24}$/.test(value);
+}
+
+export const usernameHint = "Gunakan 3–24 karakter berupa huruf kecil, angka, atau garis bawah.";
+
 export function isStudentEmail(email: string) {
   return /^[^@\s]+@mahasiswa\.itb\.ac\.id$/i.test(email);
 }

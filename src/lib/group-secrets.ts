@@ -53,6 +53,13 @@ export function openDestination(userId: string, value: string): { bank: string; 
   return JSON.parse(open("refund", [userId, "profile"], value).toString("utf8"));
 }
 
+export function openRefund(owner: string, booking: string, value: string) {
+  const { bank, holder, number } = JSON.parse(open("refund", [owner, booking], value).toString("utf8"));
+  if (typeof bank !== "string" || typeof holder !== "string" || typeof number !== "string" ||
+      !bank.trim() || !holder.trim() || !/^\d{5,30}$/.test(number)) throw new Error("Rekening tidak valid");
+  return { bank, holder, number };
+}
+
 export function sealAccount(id: string, provider: string, email: string, password: string) {
   return {
     sealed_account: seal("account", [id, provider], { email, password }),

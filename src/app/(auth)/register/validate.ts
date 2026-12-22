@@ -1,9 +1,11 @@
-import { isStudentEmail, validatePassword } from "@/lib/auth";
+import { isStudentEmail, validatePassword, validUsername, usernameHint } from "@/lib/auth";
 
 export function validateRegistration(form: FormData) {
   const email = String(form.get("email") ?? "").trim().toLowerCase();
   if (!isStudentEmail(email)) {
     return { error: "Gunakan email @mahasiswa.itb.ac.id." };
   }
-  return { email, ...validatePassword(form) };
+  const username = String(form.get("username") ?? "").trim().toLowerCase();
+  if (!validUsername(username)) return { error: usernameHint };
+  return { email, username, ...validatePassword(form) };
 }
