@@ -1,0 +1,9 @@
+.env*
+.vercel
+.next
+node_modules
+*.log
+*.tsbuildinfo
+/supabase/
+tests
+AGENTS.md
