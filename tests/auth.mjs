@@ -12,6 +12,7 @@ try {
   await db.exec(readFileSync("supabase/migrations/202612210003_group_management.sql", "utf8"));
   await db.exec(readFileSync("tests/bookings.sql", "utf8"));
   await db.exec(readFileSync("supabase/migrations/202612210004_student_profile.sql", "utf8"));
+  await db.exec(readFileSync("supabase/migrations/202612210011_refund_destinations.sql", "utf8"));
   await db.exec(readFileSync("tests/student.sql", "utf8"));
   await db.exec(readFileSync("supabase/migrations/202612210005_join_group.sql", "utf8"));
   await db.exec(readFileSync("tests/join.sql", "utf8"));
@@ -27,6 +28,20 @@ try {
   await (await import("./merchant-api.mjs")).testMerchant(db);
   await db.exec(readFileSync("supabase/migrations/202612210009_auto_payment.sql","utf8"));
   await db.exec(readFileSync("tests/auto-payment.sql","utf8"));
+  await db.exec(readFileSync("supabase/migrations/202612210010_group_counts.sql","utf8"));
+  await db.exec(`
+    set role authenticated;
+    select occupied, paid_count from public.sharing_groups;
+    reset role;
+    do $$ begin
+      assert not has_column_privilege('anon','public.sharing_groups','paid_count','select');
+      assert not exists (
+        select 1 from public.sharing_groups g where
+        g.paid_count <> (select count(*) from public.group_bookings where group_id=g.id and status='paid')
+        or g.occupied-g.paid_count <> (select count(*) from public.group_bookings where group_id=g.id and status='booked')
+      );
+    end $$;
+  `);
   console.log("OK: pelunasan otomatis, bukti, duplikasi dan review.");
   console.log("OK: nominal unik, pairing, deduplikasi, review, pencabutan.");
   console.log("OK: akses bukti, penolakan, unggah ulang dan verifikasi pembayaran.");

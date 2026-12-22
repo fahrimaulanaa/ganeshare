@@ -31,7 +31,7 @@ export function openProof(id: string, value: string) {
   return open("proof", [id], value);
 }
 
-function open(purpose: "qris" | "proof", context: string[], value: string) {
+function open(purpose: "qris" | "proof" | "refund", context: string[], value: string) {
   if (!value.startsWith("v1:")) throw new Error("Format tidak didukung");
   const bytes = Buffer.from(value.slice(3), "base64");
   const cipher = createDecipheriv("aes-256-gcm", derive(purpose), bytes.subarray(0, 12));
@@ -47,6 +47,10 @@ export function openQris(value: string): string {
 
 export function sealBank(userId: string, bookingId: string, bank: string, holder: string, number: string) {
   return seal("refund", [userId, bookingId], { bank, holder, number });
+}
+
+export function openDestination(userId: string, value: string): { bank: string; holder: string; number: string } {
+  return JSON.parse(open("refund", [userId, "profile"], value).toString("utf8"));
 }
 
 export function sealAccount(id: string, provider: string, email: string, password: string) {

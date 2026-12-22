@@ -1,4 +1,14 @@
 set role authenticated;
+insert into public.refund_destinations(owner_id,sealed_bank) values(auth.uid(),'v1:'||repeat('A',80));
+update public.refund_destinations set sealed_bank='v1:'||repeat('B',80), revision=gen_random_uuid() where owner_id=auth.uid();
+do $$ begin
+  assert (select sealed_bank='v1:'||repeat('B',80) from public.refund_destinations);
+  assert not has_table_privilege('anon','public.refund_destinations','select');
+  begin
+    update public.refund_destinations set owner_id=gen_random_uuid();
+    raise exception 'changed owner';
+  exception when insufficient_privilege then null; end;
+end $$;
 do $$ begin
   assert (select count(*) from public.open_groups)=1;
   assert (select available from public.open_groups)=1;

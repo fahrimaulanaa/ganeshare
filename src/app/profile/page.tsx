@@ -7,7 +7,8 @@ import { activeStudent } from "@/lib/supabase/access";
 import { createClient } from "@/lib/supabase/server";
 import { formatRupiah } from "@/lib/utils";
 import { logout } from "./actions";
-import BankForm from "./bank-form";
+import { openDestination } from "@/lib/group-secrets";
+import BankForm, { RefundButton } from "./bank-form";
 
 export const metadata = { title: "Profil Saya | Ganeshare" };
 const menu = [
@@ -17,7 +18,7 @@ const menu = [
 ];
 const date = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" });
 
-async function History({ payments }: { payments: boolean }) {
+async function History({ payments, userId }: { payments: boolean; userId: string }) {
   const client = await createClient();
   const { data, error } = await client.from("my_payments")
     .select("id,group_id,provider,status,amount,booked_at,paid_at,deadline,eligible,full_in_time")
@@ -27,13 +28,14 @@ async function History({ payments }: { payments: boolean }) {
   const statuses = new Map(proofs.data?.map(proof => [proof.booking_id, proof.status]));
   const receipts = payments && data.some(row => row.eligible)
     ? await client.from("refund_accounts").select("booking_id") : null;
+  const destination = receipts ? await loadDestination(userId) : null;
   const saved = new Set(receipts?.data?.map(row => row.booking_id));
   const rows = payments ? data : data.filter(row => row.status !== "cancelled");
   return (
     <>
       {rows.some(row => row.status === "booked") && <LivePayments />}
       {payments && <p className="mt-3 rounded-2xl bg-blue-50 p-4 text-sm leading-6 text-blue-900">
-        Jika belum semua slot lunas dalam 7 hari sejak pembayaranmu dikonfirmasi, kamu bisa menambahkan rekening untuk pengembalian dana.
+        Jika belum semua slot lunas dalam 7 hari sejak pembayaranmu dikonfirmasi, kamu bisa mengajukan pengembalian dana. Atur rekening kapan saja di <Link href="/profile?tab=account" className="font-bold underline">Pengaturan akun</Link>.
       </p>}
       {!rows.length && <div className="py-12 text-center text-sm text-slate-600">
         <p>{payments ? "Belum ada riwayat pembayaran." : "Kamu belum bergabung dengan grup patungan."}</p>
@@ -56,8 +58,13 @@ async function History({ payments }: { payments: boolean }) {
               row.full_in_time ? <p className="text-emerald-700">Semua slot lunas tepat waktu.</p>
               : !row.eligible ? <p>Menunggu pelunasan grup hingga {date.format(new Date(row.deadline))} WIB.</p>
               : receipts?.error ? <p role="alert">Status rekening gagal dimuat.</p>
-              : saved.has(row.id) ? <p className="font-semibold text-emerald-700">Rekening pengembalian dana tersimpan.</p>
-              : <BankForm booking={row.id} />
+              : saved.has(row.id) ? <p className="font-semibold text-emerald-700">Pengembalian dana sudah diajukan.</p>
+              : destination === undefined ? <p role="alert">Rekening gagal dimuat.</p>
+              : !destination ? <Link className="font-bold text-blue-700" href="/profile?tab=account">Tambahkan rekening untuk mengajukan pengembalian dana</Link>
+              : <>
+                  <p>Rekening tujuan: {destination.bank} ****{destination.number.slice(-4)}. <Link className="font-bold text-blue-700" href="/profile?tab=account">Edit rekening</Link></p>
+                  <RefundButton booking={row.id} revision={destination.revision} />
+                </>
             )}
           </li>
         ))}
@@ -66,11 +73,36 @@ async function History({ payments }: { payments: boolean }) {
   );
 }
 
+async function loadDestination(userId: string) {
+  const client = await createClient();
+  const { data, error } = await client.from("refund_destinations").select("sealed_bank,revision")
+    .eq("owner_id", userId).maybeSingle();
+  if (error) return undefined;
+  if (!data) return null;
+  try {
+    return { ...openDestination(userId, data.sealed_bank), revision: data.revision as string };
+  } catch {
+    return undefined;
+  }
+}
+
+async function RefundSettings({ userId }: { userId: string }) {
+  const account = await loadDestination(userId);
+  return (
+    <section className="mt-7 space-y-4 border-t border-slate-200 pt-6">
+      <h3 className="text-lg font-extrabold">Rekening pengembalian dana</h3>
+      <p className="leading-6 text-slate-600">Kamu bisa mengubah rekening kapan saja. Perubahan hanya berlaku untuk pengajuan berikutnya.</p>
+      {account === undefined ? <p role="alert">Rekening gagal dimuat. Muat ulang halaman.</p> : <BankForm account={account} />}
+      <p className="rounded-2xl bg-blue-50 p-4 leading-6 text-blue-900">Jika grup belum lunas dalam 7 hari sejak pembayaranmu dikonfirmasi, ajukan pengembalian dana di <Link className="font-bold underline" href="/profile?tab=payments">Pembayaran</Link>.</p>
+    </section>
+  );
+}
+
 export default async function Profile({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const client = await createClient();
   const { data: { user }, error } = await client.auth.getUser();
   const student = !error && await activeStudent(client, user);
-  if (!student) redirect("/login");
+  if (!user || !student) redirect("/login");
   if (student.isAdmin) redirect("/dashboard");
   const { tab } = await searchParams;
   const active = menu.find(item => item.id === tab) ?? menu[0];
@@ -97,8 +129,9 @@ export default async function Profile({ searchParams }: { searchParams: Promise<
               <p className="font-semibold">Email ITB terverifikasi</p>
               <p className="break-all">{student.email}</p>
               <Link className="inline-block font-semibold text-blue-700" href="/forgot-password">Atur ulang password</Link>
+              <RefundSettings userId={user.id} />
             </div>
-          ) : <History payments={active.id === "payments"} />}
+          ) : <History userId={user.id} payments={active.id === "payments"} />}
         </section>
       </div>
     </StudentShell>
